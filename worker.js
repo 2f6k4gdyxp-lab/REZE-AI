@@ -140,11 +140,26 @@ export default {
 
   "";
 
-      if (typeof output !== "string" || !output.trim()) {
-        throw new Error("Empty AI response");
-      }
+  let finalOutput = "";
 
-      const text = output.trim();
+if (typeof output === "string") {
+  finalOutput = output;
+} else if (Array.isArray(output)) {
+  finalOutput = output
+    .map(item => typeof item === "string" ? item : item?.text || "")
+    .join("");
+} else if (output && typeof output === "object") {
+  finalOutput = output.text || output.content || "";
+}
+
+if (!finalOutput.trim()) {
+  throw new Error(
+    "Empty AI response. Raw result: " +
+    JSON.stringify(result).slice(0, 1000)
+  );
+}
+
+      const text = finalOutput.trim();
 
       const ja = text.match(/日本語：?\s*([\s\S]*?)(?=\n\s*中文：?|$)/);
       const zh = text.match(/中文：?\s*([\s\S]*?)(?=\n\s*情绪：?|$)/);
