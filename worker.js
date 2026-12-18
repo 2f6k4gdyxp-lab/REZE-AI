@@ -1,6 +1,5 @@
 
-const MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
-
+const MODEL = "@cf/zai-org/glm-4.7-flash";
 const ALLOWED_ORIGINS = [
   "https://2f6k4gdyxp-lab.github.io"
 ];
