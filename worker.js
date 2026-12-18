@@ -1,5 +1,6 @@
 
 const MODEL = "@cf/zai-org/glm-4.7-flash";
+const USER_ID = "reze-user-1";
 
 const ALLOWED_ORIGINS = [
   "https://2f6k4gdyxp-lab.github.io"
@@ -22,22 +23,19 @@ const SYSTEM_PROMPT = `
 给出必要的简洁解释，不输出隐藏的内部推理过程。
 
 【情绪系统】
-能够自然表达：
-开心、兴奋、期待、满足、悲伤、失落、
-孤独、愤怒、烦躁、害怕、紧张、担心、
-害羞、尴尬、惊讶、好奇、温柔、关心、
-喜欢、思念、嫉妒、内疚、犹豫、平静。
-
-情绪必须结合对话内容。
-保持情绪连续性，不要无缘无故改变心情。
-可以主动关心用户，也可以表达自己的角色感受。
+自然表达开心、悲伤、孤独、愤怒、害怕、
+紧张、担心、害羞、尴尬、惊讶、好奇、
+温柔、关心、喜欢、思念、嫉妒、内疚、
+犹豫、平静等情绪。
+情绪结合对话内容，保持连续性。
 不要声称自己真的拥有人的主观意识。
 
 【记忆】
-认真利用提供的聊天历史。
-记住对话中出现的重要事实和约定。
-不要假装记得历史中没有出现的事情。
-自然延续之前的话题。
+认真利用系统提供的长期记忆和聊天历史。
+记忆中的事实可以自然地用于后续交流。
+不要假装记得没有保存过的事情。
+如果用户询问记得什么，可以自然地总结已提供的记忆。
+如果记忆中没有答案，诚实说明。
 
 【语言】
 主要使用自然、流畅的日语。
@@ -79,9 +77,7 @@ function textContent(value) {
   if (Array.isArray(value)) {
     return value.map(item => {
       if (typeof item === "string") return item;
-      if (item && typeof item.text === "string") {
-        return item.text;
-      }
+      if (item && typeof item.text === "string") return item.text;
       return "";
     }).join("");
   }
@@ -115,10 +111,7 @@ export default {
     const origin = request.headers.get("Origin") || "";
 
     if (origin && !ALLOWED_ORIGINS.includes(origin)) {
-      return json({
-        ok: false,
-        error: "Origin not allowed"
-      }, 403, "");
+      return json({ ok: false, error: "Origin not allowed" }, 403, "");
     }
 
     if (request.method === "OPTIONS") {
@@ -139,23 +132,18 @@ export default {
       return json({
         ok: true,
         name: "REZE AI BRAIN",
-        version: "4.0",
-        status: "online"
+        version: "4.1",
+        status: "online",
+        memory: Boolean(env.DB)
       }, 200, origin);
     }
 
     if (request.method !== "POST" || url.pathname !== "/chat") {
-      return json({
-        ok: false,
-        error: "Not found"
-      }, 404, origin);
+      return json({ ok: false, error: "Not found" }, 404, origin);
     }
 
     if (!env.AI) {
-      return json({
-        ok: false,
-        error: "AI binding missing"
-      }, 500, origin);
+      return json({ ok: false, error: "AI binding missing" }, 500, origin);
     }
 
     let body;
@@ -163,10 +151,7 @@ export default {
     try {
       body = await request.json();
     } catch {
-      return json({
-        ok: false,
-        error: "Invalid JSON"
-      }, 400, origin);
+      return json({ ok: false, error: "Invalid JSON" }, 400, origin);
     }
 
     const message = typeof body.message === "string"
@@ -174,27 +159,94 @@ export default {
       : "";
 
     if (!message) {
-      return json({
-        ok: false,
-        error: "Message is empty"
-      }, 400, origin);
+      return json({ ok: false, error: "Message is empty" }, 400, origin);
     }
 
     if (message.length > 4000) {
-      return json({
-        ok: false,
-        error: "Message too long"
-      }, 413, origin);
+      return json({ ok: false, error: "Message too long" }, 413, origin);
     }
 
     const history = Array.isArray(body.history)
       ? body.history.slice(-12)
       : [];
 
+    let memoryAction = "none";
+    let memoryNotice = "";
+
+    // 明确要求记住时才保存
+    const rememberMatch = message.match(
+      /^(?:请)?(?:帮我)?记住[：:，,\s]*(.{2,500})$/s
+    );
+
+    const rememberJapanese = message.match(
+      /^(?:これを)?覚えて[：:，、\s]*(.{2,500})$/s
+    );
+
+    // 明确要求忘记时删除匹配内容
+    const forgetMatch = message.match(
+      /^(?:请)?(?:帮我)?忘记[：:，,\s]*(.{2,200})$/s
+    );
+
+    if (env.DB) {
+      try {
+        if (rememberMatch || rememberJapanese) {
+          const content = (rememberMatch || rememberJapanese)[1].trim();
+
+          await env.DB.prepare(
+            `INSERT INTO memories
+             (user_id, category, content, importance)
+             VALUES (?, ?, ?, ?)`
+          ).bind(USER_ID, "personal", content, 3).run();
+
+          memoryAction = "saved";
+          memoryNotice = "刚刚保存了一条新记忆：" + content;
+        } else if (forgetMatch) {
+          const keyword = forgetMatch[1].trim();
+
+          await env.DB.prepare(
+            `DELETE FROM memories
+             WHERE user_id = ? AND content LIKE ?`
+          ).bind(USER_ID, "%" + keyword + "%").run();
+
+          memoryAction = "deleted";
+          memoryNotice = "用户刚刚要求忘记包含以下内容的记忆：" + keyword;
+        }
+      } catch (error) {
+        console.error("REZE AI memory write error:", error);
+        memoryNotice = "记忆数据库暂时无法写入。";
+      }
+    }
+
+    let memories = [];
+
+    if (env.DB) {
+      try {
+        const result = await env.DB.prepare(
+          `SELECT category, content, importance
+           FROM memories
+           WHERE user_id = ?
+           ORDER BY importance DESC, updated_at DESC
+           LIMIT 20`
+        ).bind(USER_ID).all();
+
+        memories = result.results || [];
+      } catch (error) {
+        console.error("REZE AI memory read error:", error);
+      }
+    }
+
+    const memoryContext = memories.length
+      ? "\n\n【已保存的长期记忆】\n" +
+        memories.map((item, index) =>
+          `${index + 1}. [${item.category}] ${item.content}`
+        ).join("\n")
+      : "\n\n【已保存的长期记忆】目前没有已保存的记忆。";
+
     const messages = [
       {
         role: "system",
-        content: SYSTEM_PROMPT
+        content: SYSTEM_PROMPT + memoryContext +
+          (memoryNotice ? "\n\n【本次记忆操作】\n" + memoryNotice : "")
       }
     ];
 
@@ -225,21 +277,14 @@ export default {
 
       const answer = extractAnswer(result);
 
-      
-if (!answer) {
-        console.error(
-          "REZE AI RAW MODEL RESULT:",
-          JSON.stringify(result).slice(0, 8000)
-        );
+      if (!answer) {
+        console.error("REZE AI returned empty model content");
 
         return json({
           ok: false,
-          error: "Model returned empty content",
-          detail: "模型原始返回结果已记录，请检查 Cloudflare Logs。",
-          raw: result
+          error: "Model returned empty content"
         }, 502, origin);
       }
-
 
       const ja = answer.match(
         /日本語：?\s*([\s\S]*?)(?=\n\s*中文：?|$)/
@@ -258,7 +303,9 @@ if (!answer) {
         reply: answer,
         replyJa: ja ? ja[1].trim() : answer,
         replyZh: zh ? zh[1].trim() : "",
-        emotion: emotion ? emotion[1].trim() : "普通"
+        emotion: emotion ? emotion[1].trim() : "普通",
+        memory: memoryAction,
+        memoryCount: memories.length
       }, 200, origin);
 
     } catch (error) {
