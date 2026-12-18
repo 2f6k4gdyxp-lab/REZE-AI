@@ -225,18 +225,21 @@ export default {
 
       const answer = extractAnswer(result);
 
-      if (!answer) {
+      
+if (!answer) {
         console.error(
-          "REZE AI empty response:",
-          JSON.stringify(result).slice(0, 2000)
+          "REZE AI RAW MODEL RESULT:",
+          JSON.stringify(result).slice(0, 8000)
         );
 
         return json({
           ok: false,
           error: "Model returned empty content",
-          detail: "模型没有返回可读取的文字，请检查 Cloudflare 日志。"
+          detail: "模型原始返回结果已记录，请检查 Cloudflare Logs。",
+          raw: result
         }, 502, origin);
       }
+
 
       const ja = answer.match(
         /日本語：?\s*([\s\S]*?)(?=\n\s*中文：?|$)/
