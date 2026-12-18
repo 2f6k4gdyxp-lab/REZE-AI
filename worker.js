@@ -130,7 +130,15 @@ export default {
         temperature: 0.8
       });
 
-      const output = result?.response;
+      const output = result?.response ??
+
+  result?.choices?.[0]?.message?.content ??
+
+  result?.result?.response ??
+
+  result?.output_text ??
+
+  "";
 
       if (typeof output !== "string" || !output.trim()) {
         throw new Error("Empty AI response");
