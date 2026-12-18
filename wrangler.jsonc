@@ -6,5 +6,12 @@
   "compatibility_date": "2026-12-18",
   "ai": {
     "binding": "AI"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "reze-ai-memory",
+      "database_id": "f9d7df5a-3ed0-4f8e-841a-fb86feba10da"
+    }
+  ]
 }
