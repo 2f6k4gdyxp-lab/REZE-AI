@@ -1,0 +1,194 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REZE AI</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#17121f;color:#fff;
+ font-family:-apple-system,BlinkMacSystemFont,sans-serif
+}
+header{
+ text-align:center;padding:20px;
+ background:#261b31;border-bottom:1px solid #60416b
+}
+h2{margin:0;color:#f2b9dc;letter-spacing:3px}
+header p{font-size:12px;color:#c9b2d1;margin:7px 0 0}
+#chat{
+ height:calc(100dvh - 155px);
+ overflow-y:auto;padding:16px
+}
+.msg{
+ max-width:88%;padding:13px 15px;
+ margin:12px 0;border-radius:17px;
+ line-height:1.6;overflow-wrap:anywhere
+}
+.user{background:#744b82;margin-left:auto}
+.bot{background:#34283d;margin-right:auto}
+.jp{color:#f3c5e2;font-size:16px}
+.cn{color:#d5d1dd;font-size:14px;margin-top:9px}
+.tag{font-size:10px;color:#bca7c7;margin-bottom:5px}
+.voice{
+ margin-top:10px;padding:6px 12px;
+ border:1px solid #98729d;border-radius:15px;
+ background:transparent;color:#f2b9dc
+}
+footer{
+ position:fixed;bottom:0;width:100%;
+ padding:12px;background:#211829;
+ display:flex;gap:8px
+}
+input{
+ min-width:0;flex:1;padding:13px;
+ border:1px solid #765b7c;border-radius:22px;
+ background:#34283d;color:white;font-size:16px
+}
+button.send{
+ border:0;border-radius:22px;padding:0 18px;
+ background:#d88dbd;color:#28152a;font-weight:bold
+}
+</style>
+</head>
+<body>
+<header>
+<h2>REZE AI 🌸</h2>
+<p>あなたと一緒にいたい · 想一直陪在你身边</p>
+</header>
+
+<main id="chat"></main>
+
+<footer>
+<input id="input" placeholder="用中文和蕾塞聊天……">
+<button class="send" onclick="send()">发送</button>
+</footer>
+
+<script>
+const chat=document.getElementById("chat");
+const input=document.getElementById("input");
+
+let history=JSON.parse(
+ localStorage.getItem("reze_history")||"[]"
+);
+
+function save(){
+ localStorage.setItem("reze_history",JSON.stringify(history));
+}
+
+function speak(text){
+ if(!("speechSynthesis" in window)){
+  alert("当前浏览器不支持语音朗读");
+  return;
+ }
+ speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(text);
+ utterance.lang="ja-JP";
+ utterance.rate=0.92;
+ utterance.pitch=1.08;
+ speechSynthesis.speak(utterance);
+}
+
+function addMessage(role,jp,cn){
+ history.push({role,jp,cn});
+ save();
+ render();
+}
+
+function render(){
+ chat.innerHTML="";
+ history.forEach(m=>{
+  const box=document.createElement("div");
+  box.className="msg "+m.role;
+
+  if(m.role==="user"){
+   box.textContent=m.jp;
+  }else{
+   const tag=document.createElement("div");
+   tag.className="tag";
+   tag.textContent="🇯🇵 REZE · 日本語";
+
+   const jp=document.createElement("div");
+   jp.className="jp";
+   jp.textContent=m.jp;
+
+   const line=document.createElement("hr");
+   line.style.border="0";
+   line.style.borderTop="1px solid #65516d";
+   line.style.margin="10px 0";
+
+   const cnTag=document.createElement("div");
+   cnTag.className="tag";
+   cnTag.textContent="🇨🇳 中文翻译";
+
+   const cn=document.createElement("div");
+   cn.className="cn";
+   cn.textContent=m.cn;
+
+   const voice=document.createElement("button");
+   voice.className="voice";
+   voice.textContent="🔊 播放日语";
+   voice.onclick=()=>speak(m.jp);
+
+   box.append(tag,jp,line,cnTag,cn,voice);
+  }
+  chat.appendChild(box);
+ });
+ chat.scrollTop=chat.scrollHeight;
+}
+
+function getReply(t){
+ if(/早安|早上好/.test(t))
+ return ["おはよう！今日は早起きだね。ちゃんと朝ごはん食べた？","早上好！今天起得真早呢。你有好好吃早餐吗？"];
+
+ if(/午安|中午好/.test(t))
+ return ["こんにちは！お昼ごはんはもう食べた？","午安！你已经吃午饭了吗？"];
+
+ if(/晚安|睡觉|困了/.test(t))
+ return ["おやすみ。いい夢を見てね。また明日お話ししよう？","晚安。做个好梦哦。明天我们再聊天，好吗？"];
+
+ if(/难过|伤心|不开心|烦/.test(t))
+ return ["どうしたの？無理して笑わなくてもいいんだよ。私に話してみて？","怎么了？不用勉强自己微笑哦。试着告诉我吧？"];
+
+ if(/喜欢你|爱你/.test(t))
+ return ["えっ……そんなこと言われたら、照れちゃうよ。","诶……你这么说的话，我会害羞的啦。"];
+
+ if(/吃|食物|晚餐|早餐/.test(t))
+ return ["今日は何を食べたの？おいしかった？今度は私にも教えてね。","你今天吃了什么？好吃吗？下次也告诉我哦。"];
+
+ if(/今天|今天过得/.test(t))
+ return ["今日はどんな一日だった？楽しかったことも、嫌だったことも聞かせて。","今天过得怎么样？开心的事和不开心的事，我都想听。"];
+
+ return ["うん、ちゃんと聞いてるよ。もう少し詳しく教えてくれる？あなたのこと、もっと知りたいな。","嗯，我有认真在听哦。可以再详细告诉我一点吗？我还想更加了解你呢。"];
+}
+
+function send(){
+ const t=input.value.trim();
+ if(!t)return;
+
+ history.push({role:"user",jp:t,cn:""});
+ const answer=getReply(t);
+ history.push({role:"bot",jp:answer[0],cn:answer[1]});
+
+ save();
+ render();
+ input.value="";
+}
+
+input.addEventListener("keydown",e=>{
+ if(e.key==="Enter")send();
+});
+
+if(history.length===0){
+ history.push({
+  role:"bot",
+  jp:"こんにちは！やっと会えたね。今日は何をしていたの？",
+  cn:"你好！终于见面了呢。你今天都做了些什么？"
+ });
+ save();
+}
+render();
+</script>
+</body>
+</html>
