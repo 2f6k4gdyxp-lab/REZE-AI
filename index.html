@@ -1,265 +1,212 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>REZE AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REZE AI 4.0</title>
 <style>
 *{box-sizing:border-box}
 body{
  margin:0;background:#17121f;color:#fff;
- font-family:-apple-system,BlinkMacSystemFont,sans-serif
+ font-family:-apple-system,BlinkMacSystemFont,sans-serif;
 }
 header{
- text-align:center;padding:20px;
- background:#261b31;border-bottom:1px solid #60416b
+ padding:20px;text-align:center;
+ background:#24192d;border-bottom:1px solid #49334f;
 }
-h2{margin:0;color:#f2b9dc;letter-spacing:3px}
-header p{font-size:12px;color:#c9b2d1;margin:7px 0 0}
+header h1{margin:0;color:#f5b5d0;font-size:25px}
+header p{margin:7px 0 0;color:#c6b6cc;font-size:12px}
+#status{font-size:12px;color:#a9e5bd;margin-top:8px}
 #chat{
- height:calc(100dvh - 155px);
- overflow-y:auto;padding:16px
+ height:calc(100dvh - 190px);
+ overflow-y:auto;padding:16px;
+ display:flex;flex-direction:column;gap:14px;
 }
 .msg{
- max-width:88%;padding:13px 15px;
- margin:12px 0;border-radius:17px;
- line-height:1.6;overflow-wrap:anywhere
+ max-width:90%;padding:13px 15px;
+ border-radius:16px;line-height:1.65;
+ white-space:pre-wrap;overflow-wrap:anywhere;
 }
-.user{background:#744b82;margin-left:auto}
-.bot{background:#34283d;margin-right:auto}
-.error{background:#512d38;margin-right:auto;color:#ffc4cc}
-.jp{color:#f3c5e2;font-size:16px;white-space:pre-wrap}
-.cn{color:#d5d1dd;font-size:14px;margin-top:9px;white-space:pre-wrap}
-.tag{font-size:10px;color:#bca7c7;margin-bottom:5px}
-.voice{
- margin-top:10px;padding:6px 12px;
- border:1px solid #98729d;border-radius:15px;
- background:transparent;color:#f2b9dc
+.user{align-self:flex-end;background:#75456c}
+.ai{align-self:flex-start;background:#302538;border:1px solid #49364f}
+.ai strong{color:#f5b5d0}
+.emotion{font-size:12px;color:#d6a9c5;margin-top:10px}
+#bottom{
+ position:fixed;bottom:0;left:0;right:0;
+ padding:12px;background:#211929;
+ border-top:1px solid #49334f;
 }
-footer{
- position:fixed;bottom:0;width:100%;
- padding:12px;background:#211829;
- display:flex;gap:8px
+#controls{display:flex;gap:8px}
+textarea{
+ flex:1;resize:none;height:48px;max-height:110px;
+ border:1px solid #654b68;border-radius:12px;
+ background:#302538;color:white;padding:12px;
+ font-size:15px;outline:none;
 }
-input{
- min-width:0;flex:1;padding:13px;
- border:1px solid #765b7c;border-radius:22px;
- background:#34283d;color:white;font-size:16px
-}
-button.send{
- border:0;border-radius:22px;padding:0 18px;
- background:#d88dbd;color:#28152a;font-weight:bold
+button{
+ border:0;border-radius:12px;padding:0 18px;
+ background:#d77da9;color:#241323;
+ font-size:15px;font-weight:bold;
 }
 button:disabled{opacity:.5}
+#hint{text-align:center;color:#9f91a5;font-size:11px;margin-top:8px}
 </style>
 </head>
 <body>
-
 <header>
-<h2>REZE AI 🌸</h2>
-<p>あなたと一緒にいたい · 想一直陪在你身边</p>
+ <h1>REZE AI</h1>
+ <p>VERSION 4.0 · YOUR AI COMPANION</p>
+ <div id="status">正在连接 REZE AI...</div>
 </header>
 
 <main id="chat"></main>
 
-<footer>
-<input id="input" placeholder="用中文和蕾塞聊天……">
-<button class="send" id="sendButton" onclick="send()">发送</button>
-</footer>
+<div id="bottom">
+ <div id="controls">
+  <textarea id="message" placeholder="和蕾塞说些什么吧……"></textarea>
+  <button id="send">发送</button>
+ </div>
+ <div id="hint">日语交流 · 中文翻译 · 情绪表达</div>
+</div>
 
 <script>
-const API_URL =
-"https://reze-ai.2f6k4gdyxp.workers.dev/chat";
+const API="https://reze-ai.2f6k4gdyxp.workers.dev/chat";
+const chat=document.getElementById("chat");
+const input=document.getElementById("message");
+const send=document.getElementById("send");
+const status=document.getElementById("status");
 
-const chat = document.getElementById("chat");
-const input = document.getElementById("input");
-const sendButton = document.getElementById("sendButton");
-
-let history = [];
-
-try {
- history = JSON.parse(
-  localStorage.getItem("reze_history") || "[]"
- );
- if (!Array.isArray(history)) history = [];
-} catch {
- history = [];
-}
+let history=[];
+try{
+ history=JSON.parse(localStorage.getItem("reze_history")||"[]");
+ if(!Array.isArray(history))history=[];
+}catch(e){history=[]}
 
 function save(){
- localStorage.setItem(
-  "reze_history",
-  JSON.stringify(history)
- );
+ localStorage.setItem("reze_history",JSON.stringify(history.slice(-12)));
 }
 
-function speak(text){
- if(!("speechSynthesis" in window)){
-  alert("当前浏览器不支持语音朗读");
+function addMessage(role,content){
+ const div=document.createElement("div");
+ div.className="msg "+role;
+ div.textContent=content;
+ chat.appendChild(div);
+ chat.scrollTop=chat.scrollHeight;
+ return div;
+}
+
+function showAI(data){
+ const div=document.createElement("div");
+ div.className="msg ai";
+
+ const ja=document.createElement("div");
+ const jaTitle=document.createElement("strong");
+ jaTitle.textContent="日本語：";
+ ja.appendChild(jaTitle);
+ ja.appendChild(document.createTextNode("\n"+(data.replyJa||data.reply||"")));
+
+ const zh=document.createElement("div");
+ zh.style.marginTop="12px";
+ const zhTitle=document.createElement("strong");
+ zhTitle.textContent="中文：";
+ zh.appendChild(zhTitle);
+ zh.appendChild(document.createTextNode("\n"+(data.replyZh||"")));
+
+ const emotion=document.createElement("div");
+ emotion.className="emotion";
+ emotion.textContent="情绪："+(data.emotion||"平静");
+
+ div.append(ja,zh,emotion);
+ chat.appendChild(div);
+ chat.scrollTop=chat.scrollHeight;
+}
+
+function restore(){
+ chat.innerHTML="";
+ if(history.length===0){
+  addMessage("ai","こんにちは！やっと会えたね。今日は何を話そうか？\n\n你好！终于见面了。今天想和我聊些什么呢？");
   return;
  }
-
- speechSynthesis.cancel();
-
- const utterance =
-  new SpeechSynthesisUtterance(text);
-
- utterance.lang = "ja-JP";
- utterance.rate = 0.92;
- utterance.pitch = 1.08;
-
- speechSynthesis.speak(utterance);
-}
-
-function render(){
- chat.innerHTML = "";
-
- history.forEach(m=>{
-  const box = document.createElement("div");
-  box.className = "msg " + m.role;
-
-  if(m.role === "user"){
-   box.textContent = m.jp || "";
+ history.forEach(item=>{
+  if(item.role==="user")addMessage("user",item.content);
+  else if(item.role==="assistant"){
+   showAI(item.data||{reply:item.content,replyJa:item.content});
   }
-  else if(m.role === "error"){
-   box.textContent = m.jp || "发生错误";
-  }
-  else{
-   const tag = document.createElement("div");
-   tag.className = "tag";
-   tag.textContent = "🇯🇵 REZE · 日本語";
-
-   const jp = document.createElement("div");
-   jp.className = "jp";
-   jp.textContent = m.jp || "";
-
-   const line = document.createElement("hr");
-   line.style.border = "0";
-   line.style.borderTop = "1px solid #65516d";
-   line.style.margin = "10px 0";
-
-   const cnTag = document.createElement("div");
-   cnTag.className = "tag";
-   cnTag.textContent = "🇨🇳 中文翻译";
-
-   const cn = document.createElement("div");
-   cn.className = "cn";
-   cn.textContent = m.cn || "";
-
-   const voice = document.createElement("button");
-   voice.className = "voice";
-   voice.textContent = "🔊 播放日语";
-   voice.onclick = ()=>speak(m.jp || "");
-
-   box.append(tag,jp,line,cnTag,cn,voice);
-  }
-
-  chat.appendChild(box);
  });
-
- chat.scrollTop = chat.scrollHeight;
 }
+restore();
 
-function showError(message){
- history.push({
-  role:"error",
-  jp:message
- });
- render();
-
- setTimeout(()=>{
-  history = history.filter(m=>m.role !== "error");
-  render();
- },6000);
+async function check(){
+ try{
+  const r=await fetch("https://reze-ai.2f6k4gdyxp.workers.dev/");
+  const d=await r.json();
+  status.textContent=d.ok?"● REZE AI 4.0 在线":"连接异常";
+ }catch(e){
+  status.textContent="● 等待连接";
+ }
 }
+check();
 
-async function send(){
- const t = input.value.trim();
- if(!t || sendButton.disabled) return;
+async function talk(){
+ const message=input.value.trim();
+ if(!message)return;
 
- // 先保存发送前的聊天历史
- const previousHistory = history
-  .filter(m=>m.role === "user" || m.role === "bot")
-  .slice(-12)
-  .map(m=>({
-   role:m.role === "user" ? "user" : "assistant",
-   content:m.role === "user"
-    ? m.jp
-    : "日本語：" + m.jp + "\n中文：" + m.cn
-  }));
+ input.value="";
+ input.disabled=true;
+ send.disabled=true;
+ status.textContent="蕾塞正在思考……";
 
- history.push({
-  role:"user",
-  jp:t,
-  cn:""
- });
-
- save();
- render();
-
- input.value = "";
- sendButton.disabled = true;
- sendButton.textContent = "思考中…";
+ history.push({role:"user",content:message});
+ addMessage("user",message);
+ const loading=addMessage("ai","ちょっと待ってね……\n请稍等一下……");
 
  try{
-  const result = await fetch(API_URL,{
+  const response=await fetch(API,{
    method:"POST",
-   headers:{
-    "Content-Type":"application/json"
-   },
+   headers:{"Content-Type":"application/json"},
    body:JSON.stringify({
-    message:t,
-    history:previousHistory
+    message,
+    history:history.slice(0,-1).slice(-12)
    })
   });
 
-  const data = await result.json();
+  const data=await response.json();
+  loading.remove();
 
-  if(!result.ok || !data.ok){
-   throw new Error(
-    data.detail || data.error || "AI 请求失败"
-   );
+  if(!response.ok||!data.ok){
+   throw new Error(data.detail||data.error||"AI 请求失败");
   }
 
   history.push({
-   role:"bot",
-   jp:data.replyJa || data.reply || "",
-   cn:data.replyZh || "",
-   emotion:data.emotion || "普通"
+   role:"assistant",
+   content:data.reply||"",
+   data
   });
-
+  history=history.slice(-12);
   save();
-  render();
+  showAI(data);
+  status.textContent="● REZE AI 4.0 在线";
 
  }catch(error){
-  showError(
-   "蕾塞暂时无法回应：" +
-   (error.message || "网络连接失败") +
-   "。请稍后再试。"
-  );
+  loading.textContent="连接出了点问题：\n"+error.message+"\n\n请稍后再试。";
+  status.textContent="连接异常";
+  history.pop();
+  save();
  }finally{
-  sendButton.disabled = false;
-  sendButton.textContent = "发送";
+  input.disabled=false;
+  send.disabled=false;
   input.focus();
  }
 }
 
+send.addEventListener("click",talk);
 input.addEventListener("keydown",e=>{
- if(e.key === "Enter"){
-  send();
+ if(e.key==="Enter"&&!e.shiftKey){
+  e.preventDefault();
+  talk();
  }
 });
-
-if(history.length === 0){
- history.push({
-  role:"bot",
-  jp:"こんにちは！やっと会えたね。今日は何をしていたの？",
-  cn:"你好！终于见面了呢。你今天都做了些什么？"
- });
- save();
-}
-
-render();
 </script>
 </body>
 </html>
